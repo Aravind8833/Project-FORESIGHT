@@ -1059,7 +1059,7 @@ elif dashboard == "🔎 Product Details":
             try:
 
                 response = requests.post(
-                    "http://127.0.0.1:8000/predict",
+                    "https://foresight-scoring-api-ob9y.onrender.com/predict",
                     json={
                         "sku_id": selected_sku
                     },
@@ -1145,9 +1145,8 @@ elif dashboard == "🔎 Product Details":
             except requests.exceptions.ConnectionError:
 
                 st.error(
-                    "❌ FastAPI is not running. "
-                    "Start it with: "
-                    "`uvicorn service.main:app --reload`"
+                    "❌ The deployed scoring service is unavailable. "
+                    "Please try again in a few seconds."
                 )
 
             except requests.exceptions.RequestException as error:
