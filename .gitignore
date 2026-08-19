@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.env
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Large raw datasets
+dataset/retail_clean_dataset/*.csv
+
+# Generated files
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
