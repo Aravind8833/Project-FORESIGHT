@@ -1,3 +1,4 @@
+import os 
 import pandas as pd
 import streamlit as st
 from src.forecasting import (
@@ -45,10 +46,41 @@ def get_top_products():
 
     loader = DataLoader()
 
+    # Use deployment-ready SKU summary when available
+    deploy_file = "deploy_data/sku_demand_summary.csv"
+
+    if os.path.exists(deploy_file):
+
+        top_products = pd.read_csv(
+            deploy_file
+        )
+
+        top_products = (
+            top_products
+            .sort_values(
+                by="historical_demand",
+                ascending=False
+            )
+            .head(10)
+            .copy()
+        )
+
+        top_products.rename(
+            columns={
+                "historical_demand": "total_quantity",
+                "historical_revenue": "total_revenue"
+            },
+            inplace=True
+        )
+
+        return top_products
+
+    # Local/raw-data fallback
     sales = loader.load_sales()
 
     top_products = (
-        sales.groupby("sku_id")
+        sales
+        .groupby("sku_id")
         .agg(
             total_quantity=("quantity", "sum"),
             total_revenue=("total_value", "sum")
@@ -120,104 +152,105 @@ def get_sarima_forecast():
 @st.cache_data
 def get_inventory_risk():
 
-    loader = DataLoader()
+    # -----------------------------------------
+    # Load inventory
+    # -----------------------------------------
 
-    inventory = loader.load_inventory()
+    inventory = DataLoader().load_inventory()
 
-    inventory["last_restock_date"] = pd.to_datetime(
-        inventory["last_restock_date"]
+    # -----------------------------------------
+    # Use deployment-ready SKU demand data
+    # -----------------------------------------
+
+    deploy_demand_file = (
+        "deploy_data/sku_demand_summary.csv"
     )
 
-    # keep your existing demand/risk calculations here
+    if os.path.exists(deploy_demand_file):
 
-    # --------------------------------
-    # Load sales data in chunks
-    # --------------------------------
+        sku_demand = pd.read_csv(
+            deploy_demand_file
+        )
 
-    chunks = pd.read_csv(
-        "dataset/retail_clean_dataset/sales_transactions.csv",
-        usecols=["sku_id", "quantity"],
-        chunksize=500000
-    )
+        inventory = inventory.merge(
+            sku_demand[
+                [
+                    "sku_id",
+                    "historical_demand"
+                ]
+            ],
+            on="sku_id",
+            how="left"
+        )
 
-    sales_parts = []
+    else:
 
-    for chunk in chunks:
+        # Local fallback
+        sales = DataLoader().load_sales()
 
-        grouped = (
-            chunk.groupby("sku_id")["quantity"]
+        sku_demand = (
+            sales
+            .groupby("sku_id")["quantity"]
             .sum()
             .reset_index()
         )
 
-        sales_parts.append(grouped)
+        sku_demand.rename(
+            columns={
+                "quantity": "historical_demand"
+            },
+            inplace=True
+        )
 
-    sales = pd.concat(
-        sales_parts,
-        ignore_index=True
-    )
+        inventory = inventory.merge(
+            sku_demand,
+            on="sku_id",
+            how="left"
+        )
 
-    sales = (
-        sales.groupby("sku_id")["quantity"]
-        .sum()
-        .reset_index()
-    )
-
-    sales.rename(
-        columns={
-            "quantity": "historical_demand"
-        },
-        inplace=True
-    )
-
-    # --------------------------------
-    # Merge inventory + demand
-    # --------------------------------
-
-    inventory = inventory.merge(
-        sales,
-        on="sku_id",
-        how="left"
-    )
+    # -----------------------------------------
+    # Fill missing demand
+    # -----------------------------------------
 
     inventory["historical_demand"] = (
         inventory["historical_demand"]
         .fillna(0)
     )
 
-    # --------------------------------
-    # Estimate daily demand
-    # --------------------------------
+    # -----------------------------------------
+    # Average daily demand
+    # -----------------------------------------
 
     inventory["avg_daily_demand"] = (
         inventory["historical_demand"] / 365
     )
 
-    # --------------------------------
-    # Estimate 30-day demand
-    # --------------------------------
+    # -----------------------------------------
+    # 30-day forecast demand
+    # -----------------------------------------
 
     inventory["forecast_30d_demand"] = (
         inventory["avg_daily_demand"] * 30
     )
 
-    # --------------------------------
-    # Projected stock after 30 days
-    # --------------------------------
+    # -----------------------------------------
+    # Projected stock
+    # -----------------------------------------
 
     inventory["projected_stock_30d"] = (
         inventory["stock_on_hand"]
         - inventory["forecast_30d_demand"]
     )
 
-    # --------------------------------
+    # -----------------------------------------
     # Risk classification
-    # --------------------------------
+    # -----------------------------------------
 
     inventory["risk_level"] = "Healthy"
 
     inventory.loc[
-        inventory["projected_stock_30d"] <= inventory["safety_stock"],
+        inventory["projected_stock_30d"]
+        <= inventory["safety_stock"],
         "risk_level"
     ] = "Medium"
 
@@ -226,9 +259,9 @@ def get_inventory_risk():
         "risk_level"
     ] = "High"
 
-    # --------------------------------
+    # -----------------------------------------
     # Recommended action
-    # --------------------------------
+    # -----------------------------------------
 
     inventory["recommended_action"] = "Monitor"
 
@@ -242,19 +275,14 @@ def get_inventory_risk():
         "recommended_action"
     ] = "Reorder Now"
 
-    # --------------------------------
+    # -----------------------------------------
     # Units at risk
-    # --------------------------------
+    # -----------------------------------------
 
     inventory["units_at_risk"] = (
         inventory["safety_stock"]
         - inventory["projected_stock_30d"]
-    )
-
-    inventory["units_at_risk"] = (
-        inventory["units_at_risk"]
-        .clip(lower=0)
-    )
+    ).clip(lower=0)
 
     return inventory
 
