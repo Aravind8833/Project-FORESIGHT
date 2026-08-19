@@ -1,0 +1,4 @@
+Model,WAPE,WAPE_%,Beats Baseline
+Seasonal Naive,0.398985,39.8985,False
+ARIMA,0.340422,34.0422,True
+SARIMA,0.325413,32.5413,True
