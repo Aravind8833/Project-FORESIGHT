@@ -6,29 +6,54 @@ class DataLoader:
 
     def __init__(
         self,
-        dataset_path="dataset/retail_clean_dataset"
+        dataset_path="dataset/retail_clean_dataset",
+        deploy_path="deploy_data"
     ):
         self.dataset_path = dataset_path
+        self.deploy_path = deploy_path
+
+    def _path(self, filename):
+        deploy_file = os.path.join(
+            self.deploy_path,
+            filename
+        )
+
+        raw_file = os.path.join(
+            self.dataset_path,
+            filename
+        )
+
+        if os.path.exists(deploy_file):
+            return deploy_file
+
+        return raw_file
 
     # ==================================================
     # SALES
     # ==================================================
 
-    def load_sales(
-        self,
-        nrows=None,
-        chunksize=500_000
-    ):
-        """
-        Load the full sales dataset in chunks.
+    def load_sales(self, nrows=None, chunksize=500_000):
 
-        Cleaning:
-        - remove exact duplicate rows
-        - convert date
-        - remove rows missing core fields
-        - aggregate to date + store_id + sku_id + channel
-        """
+        # Deployment version
+        deploy_sales = os.path.join(
+            self.deploy_path,
+            "daily_sales.csv"
+        )
 
+        if os.path.exists(deploy_sales):
+
+            df = pd.read_csv(deploy_sales)
+
+            df["date"] = pd.to_datetime(
+                df["date"],
+                errors="coerce"
+            )
+
+            return df.dropna(
+                subset=["date"]
+            )
+
+        # Local raw-data version
         path = os.path.join(
             self.dataset_path,
             "sales_transactions.csv"
@@ -41,21 +66,14 @@ class DataLoader:
 
         usecols = [
             "date",
-            "receipt_id",
             "store_id",
             "sku_id",
-            "customer_id",
             "quantity",
-            "unit_price",
             "total_value",
             "channel",
+            "unit_price",
             "discount_pct",
-            "promo_id",
         ]
-
-        # --------------------------------------------------
-        # Sample / limited load
-        # --------------------------------------------------
 
         if nrows is not None:
 
@@ -67,11 +85,7 @@ class DataLoader:
 
             return self._clean_sales(df)
 
-        # --------------------------------------------------
-        # Full load in chunks
-        # --------------------------------------------------
-
-        processed_chunks = []
+        parts = []
 
         for chunk in pd.read_csv(
             path,
@@ -79,16 +93,13 @@ class DataLoader:
             chunksize=chunksize
         ):
 
-            # Remove exact duplicate transaction rows
             chunk = chunk.drop_duplicates()
 
-            # Convert date
             chunk["date"] = pd.to_datetime(
                 chunk["date"],
                 errors="coerce"
             )
 
-            # Remove invalid core records
             chunk = chunk.dropna(
                 subset=[
                     "date",
@@ -97,9 +108,7 @@ class DataLoader:
                 ]
             )
 
-            # Aggregate transaction-level rows
-            # to the business reporting grain.
-            chunk = (
+            grouped = (
                 chunk
                 .groupby(
                     [
@@ -114,23 +123,19 @@ class DataLoader:
                     quantity=("quantity", "sum"),
                     total_value=("total_value", "sum"),
                     unit_price=("unit_price", "mean"),
-                    discount_pct=("discount_pct", "mean"),
+                    discount_pct=("discount_pct", "mean")
                 )
             )
 
-            processed_chunks.append(chunk)
+            parts.append(grouped)
 
-        if not processed_chunks:
+        if not parts:
             return pd.DataFrame()
 
         sales = pd.concat(
-            processed_chunks,
+            parts,
             ignore_index=True
         )
-
-        # --------------------------------------------------
-        # Final aggregation across chunks
-        # --------------------------------------------------
 
         sales = (
             sales
@@ -147,15 +152,11 @@ class DataLoader:
                 quantity=("quantity", "sum"),
                 total_value=("total_value", "sum"),
                 unit_price=("unit_price", "mean"),
-                discount_pct=("discount_pct", "mean"),
+                discount_pct=("discount_pct", "mean")
             )
         )
 
         return sales
-
-    # ==================================================
-    # CLEAN SAMPLE
-    # ==================================================
 
     def _clean_sales(self, df):
 
@@ -191,7 +192,7 @@ class DataLoader:
                 quantity=("quantity", "sum"),
                 total_value=("total_value", "sum"),
                 unit_price=("unit_price", "mean"),
-                discount_pct=("discount_pct", "mean"),
+                discount_pct=("discount_pct", "mean")
             )
         )
 
@@ -201,12 +202,11 @@ class DataLoader:
 
     def load_inventory(self):
 
-        path = os.path.join(
-            self.dataset_path,
-            "inventory_snapshot.csv"
+        return pd.read_csv(
+            self._path(
+                "inventory_snapshot.csv"
+            )
         )
-
-        return pd.read_csv(path)
 
     # ==================================================
     # PRODUCTS
@@ -214,12 +214,9 @@ class DataLoader:
 
     def load_products(self):
 
-        path = os.path.join(
-            self.dataset_path,
-            "sku_master.csv"
+        return pd.read_csv(
+            self._path("sku_master.csv")
         )
-
-        return pd.read_csv(path)
 
     # ==================================================
     # CUSTOMERS
@@ -227,12 +224,15 @@ class DataLoader:
 
     def load_customers(self):
 
-        path = os.path.join(
+        raw_file = os.path.join(
             self.dataset_path,
             "customer_master.csv"
         )
 
-        return pd.read_csv(path)
+        if os.path.exists(raw_file):
+            return pd.read_csv(raw_file)
+
+        return pd.DataFrame()
 
     # ==================================================
     # PROMOTIONS
@@ -240,12 +240,15 @@ class DataLoader:
 
     def load_promotions(self):
 
-        path = os.path.join(
+        raw_file = os.path.join(
             self.dataset_path,
             "promotions.csv"
         )
 
-        return pd.read_csv(path)
+        if os.path.exists(raw_file):
+            return pd.read_csv(raw_file)
+
+        return pd.DataFrame()
 
     # ==================================================
     # STORES
@@ -253,12 +256,15 @@ class DataLoader:
 
     def load_stores(self):
 
-        path = os.path.join(
+        raw_file = os.path.join(
             self.dataset_path,
             "store_master.csv"
         )
 
-        return pd.read_csv(path)
+        if os.path.exists(raw_file):
+            return pd.read_csv(raw_file)
+
+        return pd.DataFrame()
 
     # ==================================================
     # INVENTORY FLAGS
@@ -266,9 +272,12 @@ class DataLoader:
 
     def load_flags(self):
 
-        path = os.path.join(
+        raw_file = os.path.join(
             self.dataset_path,
             "sku_inventory_flags.csv"
         )
 
-        return pd.read_csv(path)
+        if os.path.exists(raw_file):
+            return pd.read_csv(raw_file)
+
+        return pd.DataFrame()

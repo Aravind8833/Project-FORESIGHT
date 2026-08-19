@@ -120,13 +120,15 @@ def get_sarima_forecast():
 @st.cache_data
 def get_inventory_risk():
 
-    inventory = pd.read_csv(
-        "dataset/retail_clean_dataset/inventory_snapshot.csv"
-    )
+    loader = DataLoader()
+
+    inventory = loader.load_inventory()
 
     inventory["last_restock_date"] = pd.to_datetime(
         inventory["last_restock_date"]
     )
+
+    # keep your existing demand/risk calculations here
 
     # --------------------------------
     # Load sales data in chunks
