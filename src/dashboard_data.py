@@ -117,37 +117,63 @@ import streamlit as st
 @st.cache_data
 def get_arima_forecast():
 
+    deploy_file = "deploy_data/arima_forecast.csv"
+
+    if os.path.exists(deploy_file):
+
+        df = pd.read_csv(
+            deploy_file
+        )
+
+        df["date"] = pd.to_datetime(
+            df["date"],
+            errors="coerce"
+        )
+
+        return df
+
+    # Local fallback
     builder = ForecastingDataBuilder()
 
     demand_df = builder.build_daily_demand()
 
     model = ForecastModel()
 
-    forecast_df = model.arima_forecast(
+    return model.arima_forecast(
         demand_df,
         forecast_days=30
     )
-
-    return forecast_df
 
 import streamlit as st
 @st.cache_data
 def get_sarima_forecast():
 
-    demand_df = (
-        ForecastingDataBuilder()
-        .build_daily_demand()
-    )
+    deploy_file = "deploy_data/sarima_forecast.csv"
 
-    forecast_df = (
-        ForecastModel()
-        .sarima_forecast(
-            demand_df,
-            forecast_days=30
+    if os.path.exists(deploy_file):
+
+        df = pd.read_csv(
+            deploy_file
         )
-    )
 
-    return forecast_df
+        df["date"] = pd.to_datetime(
+            df["date"],
+            errors="coerce"
+        )
+
+        return df
+
+    # Local fallback
+    builder = ForecastingDataBuilder()
+
+    demand_df = builder.build_daily_demand()
+
+    model = ForecastModel()
+
+    return model.sarima_forecast(
+        demand_df,
+        forecast_days=30
+    )
 
 @st.cache_data
 def get_inventory_risk():
