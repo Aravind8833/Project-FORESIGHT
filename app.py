@@ -1224,23 +1224,23 @@ elif dashboard == "🔎 Product Details":
         )
 
         st.dataframe(
-            product_df[
-                [
-                    "store_id",
-                    "sku_id",
-                    "stock_on_hand",
-                    "reorder_point",
-                    "safety_stock",
-                    "avg_daily_demand",
-                    "forecast_30d_demand",
-                    "projected_stock_30d",
-                    "risk_level",
-                    "recommended_action",
-                    "units_at_risk",
-                ]
-            ],
-            width="stretch",
-        )
+    product_df[
+        [
+            "store_id",
+            "sku_id",
+            "stock_on_hand",
+            "reorder_point",
+            "safety_stock",
+            "avg_daily_demand",
+            "forecast_30d_demand",
+            "projected_stock_30d",
+            "risk_level",
+            "recommended_action",
+            "units_at_risk",
+        ]
+    ],
+    width="stretch",
+)
 
 
 # ==================================================
